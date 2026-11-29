@@ -6,7 +6,7 @@ import { connectLocal } from './backend-local.js';
 import { $, $$, esc, icon, toast, applyFontSize, sheetOpen, closeSheet, openSheet, local } from './ui.js';
 import { V, viewHome, viewBudget, viewAccounts, viewRegister, registerList, registerExtras, registerRows, viewInsights, goalBar } from './views.js';
 import * as Q from './search.js';
-import { openTxn, openCategory, openAfford, openReconcile, editAccount, bulk, openPlans, searchHelp, saveSearch } from './sheets.js';
+import { openTxn, openCategory, coverAll, openAfford, openReconcile, editAccount, bulk, openPlans, searchHelp, saveSearch } from './sheets.js';
 import { viewSettings, wireSettings, viewDeleted, viewActivity, importYnabFile } from './pages.js';
 import { viewWelcome, startFlow, viewArchives, openArchive, viewStructure, newAccount, editGroup, editCategory } from './setup.js';
 
@@ -91,6 +91,7 @@ root.addEventListener('click', async e => {
   if (d.grp) { V.shut.has(d.grp) ? V.shut.delete(d.grp) : V.shut.add(d.grp); local.set('shut', [...V.shut]); return render(); }
   if (d.hidden !== undefined) { V.showHidden = !V.showHidden; return render(); }
   if (d.closed !== undefined) { V.showClosed = !V.showClosed; return render(); }
+  if (d.coverAll !== undefined) return coverAll(V.month);
   if (d.assignUnder !== undefined) { const m = V.month, map = E.assignUnderfunded(S.categories, S.groups, D.budget(), m, D.rta(m)); const n = Object.keys(map).length; if (!n) return toast('Nothing to fund'); const undo = D.setManyAssigned(m, map, `Funded targets for ${n} categories`); return toast(`Funded ${n} target${n > 1 ? 's' : ''}`, { label: 'Undo', run: undo }); }
   if (d.acct) { V.account = d.acct; V.view = 'register'; V.search = ''; V.filter = null; V.shown = 120; V.selected.clear(); render(); return scrollTo(0, 0); }
   if (d.clearFilter !== undefined) { V.filter = null; return render(); }

@@ -61,8 +61,15 @@ const file = path.join(os.tmpdir(), 'hb-sample-export.json'); fs.writeFileSync(f
   assert.equal(await avail(a, C.groc), '$320.00'); assert.equal(await avail(a, C.kids), '−$40.00');
   await a.click('#fab'); await a.fill('#t-amt', '500.00'); await a.fill('#t-payee', 'savings'); await a.click('[data-xfer] >> nth=0'); await a.click('#t-save'); await a.waitForTimeout(200);
   assert.equal(await rta(a), '$2,400.00');
-  await a.click(`[data-cat="${C.kids}"]`); await a.fill('#c-asg', '40'); await a.click('#c-asg-save'); await a.waitForTimeout(200);
-  assert.equal(await avail(a, C.kids), '$0.00'); assert.equal(await rta(a), '$2,360.00');
+  // Cover overspending: from another category in one tap (and undo), then all of it from Ready to Assign.
+  await rta(a); assert.ok((await a.textContent('[data-cover-all]')).includes('1 category overspent by $40.00'));
+  await a.click(`[data-cat="${C.kids}"]`); await a.waitForTimeout(200);
+  assert.ok((await a.textContent('.sheet')).includes('Cover the $40.00'));
+  await a.click(`[data-cover="${C.groc}"]`); await a.waitForTimeout(250);
+  assert.equal(await avail(a, C.kids), '$0.00'); assert.equal(await avail(a, C.groc), '$280.00');
+  { const r = await a.locator('#toast button').boundingBox(); await a.mouse.click(r.x + r.width / 2, r.y + r.height / 2); }  await a.waitForTimeout(250); assert.equal(await avail(a, C.kids), '−$40.00');
+  await a.click('[data-cover-all]'); await a.waitForTimeout(250);
+  assert.equal(await avail(a, C.kids), '$0.00'); assert.equal(await rta(a), '$2,360.00'); assert.equal(await a.locator('[data-cover-all]').count(), 0);
   await a.click('[data-assign-under]'); await a.waitForTimeout(200); assert.equal(await avail(a, C.groc), '$620.00'); // groceries target $800 set aside: +$300
 
   // Approve the card transaction, reconcile Everyday, delete and undo.

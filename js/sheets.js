@@ -153,13 +153,59 @@ export function openTxn(id, preset = {}) {
   }
 }
 
+// ---- Covering overspending ----
+/** Where an overspent category could be covered from: Ready to Assign, then categories with money available
+ *  (those that can cover all of it first, then the biggest). Card payment categories are left alone. */
+function coverOptions(id, m, over) {
+  const cc = new Set(S.groups.filter(g => g.kind === 'cc').map(g => g.id));
+  const from = S.categories.filter(x => x.id !== id && x.id !== E.RTA && !x.hidden && !cc.has(x.groupId))
+    .map(x => ({ c: x, av: D.catMonth(x.id, m).available })).filter(x => x.av > 0)
+    .sort((a, b2) => (b2.av >= over) - (a.av >= over) || b2.av - a.av).slice(0, 5);
+  return { over, rta: D.rta(m), from };
+}
+function coverHtml({ over, rta, from }) {
+  const part = av => (av < over ? ` · covers ${esc(E.fmt(av))} of it` : '');
+  return `<div class="picker-list cover"><div class="lbl">Cover the ${money(over)}</div>
+    ${rta > 0 ? `<button class="prow" data-cover="${E.RTA}"><span>From Ready to Assign</span><small>${money(rta)}${part(rta)}</small></button>` : ''}
+    ${from.map(x => `<button class="prow" data-cover="${esc(x.c.id)}"><span>From ${esc(x.c.name)}</span><small>${money(x.av)}${part(x.av)}</small></button>`).join('')}
+    <button class="prow" data-cover-other><span>From another category…</span>${icon('chevron-right')}</button></div>`;
+}
+/** Cover as much of a category's overspending as the source has, in one step. */
+function coverFrom(id, m, from) {
+  const over = -D.catMonth(id, m).available; if (over <= 0) return toast('Already covered');
+  const name = D.category(id)?.name;
+  if (from === E.RTA) {
+    const give = Math.min(over, Math.max(0, D.rta(m))); if (!give) return toast('Nothing left in Ready to Assign');
+    const undo = D.setAssigned(id, m, (S.assigned[m]?.[id] || 0) + give);
+    return toast(give < over ? `Covered ${E.fmt(give)} of ${name}; ${E.fmt(over - give)} still overspent` : `Covered ${name} from Ready to Assign`, { label: 'Undo', run: undo });
+  }
+  const give = Math.min(over, Math.max(0, D.catMonth(from, m).available)), src = D.category(from)?.name;
+  if (!give) return toast(`Nothing available in ${src}`);
+  const undo = D.moveMoney(from, id, m, give);
+  toast(give < over ? `Moved ${E.fmt(give)} from ${src}; ${E.fmt(over - give)} still overspent` : `Covered ${name} from ${src}`, { label: 'Undo', run: undo });
+}
+/** Cover all overspending from Ready to Assign, and say plainly what it couldn't cover. */
+export function coverAll(m) {
+  const res = D.coverAll(m);
+  if (!res.covered && !res.short.length) return toast('Nothing is overspent');
+  if (!res.short.length) return toast(`Covered ${res.covered} categor${res.covered > 1 ? 'ies' : 'y'} from Ready to Assign`, { label: 'Undo', run: res.undo });
+  const b = openSheet(`<h2>${res.covered ? `Covered ${res.covered} categor${res.covered > 1 ? 'ies' : 'y'}` : 'Nothing left in Ready to Assign'}</h2>
+    <p class="muted">${res.covered ? 'Ready to Assign ran out before these were covered in full.' : 'There was no money left in Ready to Assign to cover these.'} Tap one to cover it from another category.</p>
+    <div class="picker-list cover">${res.short.map(x => `<button class="prow" data-open-cat="${esc(x.id)}"><span>${esc(D.category(x.id)?.name)}</span><small class="over">${money(x.short)} still overspent</small></button>`).join('')}</div>
+    <div class="row end">${res.undo ? `<button class="btn ghost" id="ca-undo">Undo</button>` : ''}<button class="btn primary" data-close>Done</button></div>`);
+  b.addEventListener('click', e => { const x = e.target.closest('[data-open-cat]'); if (x) { closeSheet(); setTimeout(() => openCategory(x.dataset.openCat, m), 230); } });
+  $('#ca-undo', b) && ($('#ca-undo', b).onclick = () => { res.undo(); closeSheet(); toast('Undone'); });
+}
+
 // ---- A category this month ----
 export function openCategory(id, m = V.month) {
   const c = D.category(id); if (!c) return;
   const st = D.catMonth(id, m), t = E.targetFor(c, m, st), pace = E.pacing(st, m, E.today());
+  const cover = st.available < 0 && m >= E.thisMonth() ? coverOptions(id, m, -st.available) : null;
   const b = openSheet(`<div class="f-head"><b class="f-title grow">${esc(c.name)}</b><button class="x" data-close aria-label="Close">${icon('x')}</button></div>
     <p class="muted f-sub">${esc(E.monthName(m))}</p>
     <div class="hero" style="padding:.6rem 0"><div class="muted">${st.available < 0 ? 'Over by' : 'Available'}</div><div class="bignum ${st.available < 0 ? 'over' : ''}">${money(Math.abs(st.available))}</div></div>
+    ${cover ? coverHtml(cover) : ''}
     <label class="fld"><span>Assigned this month</span><div class="row in"><input id="c-asg" inputmode="decimal" value="${(st.assigned / 100).toFixed(2)}" autocomplete="off"><button class="btn primary" id="c-asg-save">Set</button></div></label>
     <div class="kv"><span>From last month</span><b>${money(st.carried)}</b><span>Spent and received</span><b>${money(st.activity)}</b>${t ? `<span>Target this month</span><b>${money(t.need)}</b>${t.under ? `<span>Still needed</span><b class="needs">${money(t.under)}</b>` : ''}` : ''}${pace && m === E.thisMonth() ? `<span>Spending pace</span><b>${pace.ahead > 0 ? `${money(pace.ahead)} ahead of the month` : 'On track'}</b>` : ''}</div>
     ${c.note ? `<p class="muted" style="font-size:.86rem;white-space:pre-line">${esc(c.note)}</p>` : ''}
@@ -169,6 +215,11 @@ export function openCategory(id, m = V.month) {
   $('#c-asg-save', b).onclick = () => { const v = E.parseMoney($('#c-asg', b).value); if (v === null) return toast('Enter an amount'); setTo(v); };
   $('#c-asg', b).onkeydown = e => { if (e.key === 'Enter') $('#c-asg-save', b).click(); };
   $('#c-fund', b) && ($('#c-fund', b).onclick = () => setTo(st.assigned + t.under));
+  if (cover) b.addEventListener('click', e => {
+    const x = e.target.closest('[data-cover],[data-cover-other]'); if (!x) return;
+    if (x.dataset.coverOther !== undefined) { closeSheet(); return setTimeout(() => pickCategory('Cover it from', from => from && from !== id && coverFrom(id, m, from)), 230); }
+    closeSheet(); coverFrom(id, m, x.dataset.cover);
+  });
   $('#c-move', b).onclick = () => { closeSheet(); setTimeout(() => moveMoney(id, m, st.available < 0 ? -st.available : 0), 230); };
   $('#c-txns', b).onclick = () => { closeSheet(); setTimeout(() => { V.view = 'register'; V.account = '__all'; V.filter = { categoryId: id, month: m }; V.search = ''; V.shown = 120; dispatchEvent(new Event('hb:render')); }, 230); };
   $('#c-target', b).onclick = () => { closeSheet(); setTimeout(() => editTarget(c), 230); };

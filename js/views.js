@@ -55,7 +55,7 @@ function catRow(c, m) {
   // Ready to Assign, and uncovered card spending became card debt. Say so rather than asking to cover it.
   const next = E.monthName(E.addMonths(m, 1), false).split(' ')[0];
   const sub = st.available < 0 && m < E.thisMonth() ? `<small class="muted">${[st.cashOver ? `${esc(E.fmt(st.cashOver))} overspent, taken from ${esc(next)}'s Ready to Assign` : '', st.creditOver ? `${esc(E.fmt(st.creditOver))} card spending added to the card debt` : ''].filter(Boolean).join('; ') || `${esc(E.fmt(-st.available))} overspent, settled in ${esc(next)}`}</small>`
-    : st.available < 0 ? `<small class="over">${st.creditOver && !st.cashOver ? 'Card spending not covered' : `Overspent: move ${esc(E.fmt(-st.available))} to cover it?`}</small>`
+    : st.available < 0 ? `<small class="over">${st.creditOver && !st.cashOver ? 'Card spending not covered' : `Overspent by ${esc(E.fmt(-st.available))}: tap to cover it`}</small>`
     : t && t.under > 0 ? `<small class="needs">${esc(E.fmt(t.under))} more needed this month</small>`
     : `<small class="muted">Assigned ${esc(E.fmt(st.assigned))}</small>`;
   return `<button class="cat" data-cat="${esc(c.id)}"><span class="txt"><b>${esc(c.name)}</b>${sub}${t ? `<span class="bar${t.pct < 1 ? ' part' : ''}"><i style="width:${(t.pct * 100).toFixed(0)}%"></i></span>` : ''}</span><span class="pillv ${cls}">${money(st.available)}</span></button>`;
@@ -67,6 +67,8 @@ export function viewBudget() {
   const over = b.months[E.addMonths(m, -1)]?.cashOverspent || 0;
   let html = `<div class="monthnav"><button data-month="-1" aria-label="Previous month">${icon('chevron-left')}</button><b>${esc(E.monthName(m))}</b><button data-month="1" aria-label="Next month">${icon('chevron-right')}</button></div>
   <section class="card rta ${r < 0 ? 'neg' : r === 0 ? 'zero' : ''}"><div><small>${r < 0 ? 'Assigned more than we have' : 'Ready to Assign'}</small><b class="mid">${money(r)}</b>${over && m === E.thisMonth() ? `<small>After covering ${esc(E.fmt(over))} overspent in ${esc(E.monthName(E.addMonths(m, -1), false).split(' ')[0])}</small>` : ''}</div>${under > 0 && r > 0 ? `<button class="btn ghost" data-assign-under>${icon('target')} Fund targets<br><small class="muted">${esc(E.fmt(under))} needed</small></button>` : ''}</section>`;
+  const os = m >= E.thisMonth() ? D.overspent(m) : [];
+  if (os.length) html += `<button class="banner info coverall" data-cover-all>${icon('umbrella')}<span>${os.length} categor${os.length > 1 ? 'ies' : 'y'} overspent by ${esc(E.fmt(E.sum(os, x => x.over)))}. <b>Cover all</b> from Ready to Assign${r < E.sum(os, x => x.over) ? ` (${esc(E.fmt(Math.max(0, r)))} there)` : ''}</span></button>`;
   for (const g of groups) {
     const cats = S.categories.filter(c => c.groupId === g.id && !c.hidden).sort((a, b2) => (a.order ?? 0) - (b2.order ?? 0));
     if (!cats.length || g.hidden) continue;

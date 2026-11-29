@@ -273,6 +273,25 @@ export function moveMoney(from, to, m, cents) {
   const a = S.assigned[m] || {};
   return setManyAssigned(m, { [from]: (a[from] || 0) - cents, [to]: (a[to] || 0) + cents }, `Moved ${E.fmt(cents)} from ${category(from)?.name} to ${category(to)?.name}`);
 }
+/** Overspent categories in a month, in budget order (hidden ones last): [{ id, over }]. */
+export function overspent(m) {
+  const gOrder = Object.fromEntries(S.groups.map(g => [g.id, g.order ?? 0]));
+  return S.categories.filter(c => c.id !== E.RTA && catMonth(c.id, m).available < 0)
+    .sort((a, b) => (!!a.hidden - !!b.hidden) || (gOrder[a.groupId] ?? 0) - (gOrder[b.groupId] ?? 0) || (a.order ?? 0) - (b.order ?? 0))
+    .map(c => ({ id: c.id, over: -catMonth(c.id, m).available }));
+}
+/** Cover every overspent category from Ready to Assign, in budget order, as far as it goes. One change, one undo. */
+export function coverAll(m) {
+  let left = Math.max(0, rta(m)); const map = {}, short = [];
+  for (const { id, over } of overspent(m)) {
+    const give = Math.min(over, left);
+    if (give) { map[id] = (S.assigned[m]?.[id] || 0) + give; left -= give; }
+    if (give < over) short.push({ id, short: over - give });
+  }
+  const covered = Object.keys(map).length;
+  const undo = covered ? setManyAssigned(m, map, `Covered overspending in ${covered} categor${covered > 1 ? 'ies' : 'y'} for ${E.monthName(m)}`) : null;
+  return { covered, short, undo };
+}
 export const saveItem = (col, id, data, text) => { const key = id || uid(); write([{ type: 'set', col, id: key, data: clean(data), merge: true }], text); return key; };
 export const removeItem = (col, id, text) => write([{ type: 'delete', col, id }], text);
 export const patchConfig = (data, text) => write([{ type: 'set', col: 'config', id: 'main', data: clean(data), merge: true }], text);
