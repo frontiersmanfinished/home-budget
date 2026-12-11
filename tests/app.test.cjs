@@ -75,6 +75,12 @@ const file = path.join(os.tmpdir(), 'hb-sample-export.json'); fs.writeFileSync(f
   // Approve the card transaction, reconcile Everyday, delete and undo.
   await a.click('[data-tab=accounts]'); await a.click('[data-acct=__approve]'); await a.click('[data-approve-all]'); await a.waitForTimeout(200);
   await a.click('[data-tab=accounts]'); await a.click(`[data-acct="${A.chq}"]`); await a.click('[data-reconcile]'); await a.click('#rc-yes'); await a.waitForTimeout(200);
+  assert.equal(await a.locator('.clr.r').count(), 2); await a.screenshot({ path: SHOTS + '/register-status.png' });
+  // Reconciled rows show a padlock; tapping it asks before unlocking (back to cleared), and Undo locks it again.
+  assert.equal(await a.locator('.clr.r svg').count(), 2); await a.click('.clr.r >> nth=0'); await a.waitForTimeout(250);
+  assert.ok((await a.textContent('.sheet')).includes('Unlock this transaction?')); await a.click('#cf-yes'); await a.waitForTimeout(300);
+  assert.equal(await a.locator('.clr.r').count(), 1);
+  { const r = await a.locator('#toast button').boundingBox(); await a.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await a.waitForTimeout(300); }
   assert.equal(await a.locator('.clr.r').count(), 2);
   await a.click('[data-tab=accounts]'); await a.click('[data-acct=__all]'); await a.fill('#reg-q', 'new shop'); await a.waitForTimeout(200);
   await a.click('.tx >> nth=0'); await a.click('#t-del'); await a.waitForTimeout(200); assert.equal(await avail(a, C.groc), '$680.00');
@@ -92,6 +98,18 @@ const file = path.join(os.tmpdir(), 'hb-sample-export.json'); fs.writeFileSync(f
   await a.click('[data-day="1"]'); await a.waitForTimeout(250); assert.ok((await a.inputValue('#reg-q')).includes(`on:03/${m0.slice(5)}`));
   await a.fill('#reg-q', 'payee:grocer OR payee:cafe'); await a.waitForTimeout(250); assert.equal(await a.locator('#reg-list .tx').count(), 2);
   await a.click('[data-select-all]'); assert.equal((await a.textContent('#selbar b')).trim(), '2'); await a.click('[data-bulk=cancel]');
+  // Duplicate: several at once on a chosen date (one undo), and one at a time into the editor.
+  const undoToast = async () => { const r = await a.locator('#toast button').boundingBox(); await a.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await a.waitForTimeout(300); };
+  const today = await a.evaluate(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Adelaide' }));
+  await a.click('[data-select-all]'); await a.click('[data-bulk=copy]'); await a.waitForTimeout(250);
+  assert.equal(await a.inputValue('#cp-date'), today); await a.click('#cp-go'); await a.waitForTimeout(400);
+  assert.equal(await a.locator('#reg-list .tx').count(), 4, 'two copies added'); assert.equal(await a.locator('#selbar button').count(), 0);
+  await undoToast(); assert.equal(await a.locator('#reg-list .tx').count(), 2, 'undo removes both');
+  const memo0 = await a.textContent('#reg-list .tx >> nth=0');
+  await a.click('#reg-list .tx >> nth=0'); await a.waitForTimeout(250); await a.click('#t-copy'); await a.waitForTimeout(400);
+  assert.equal((await a.textContent('.sheet .f-title')).trim(), 'Copy of transaction'); assert.equal(await a.inputValue('#t-date'), today);
+  await a.click('#t-save'); await a.waitForTimeout(300); assert.equal(await a.locator('#reg-list .tx').count(), 3);
+  await undoToast(); assert.equal(await a.locator('#reg-list .tx').count(), 2);
   await a.click('[data-search-help]'); await a.waitForTimeout(250); assert.ok(await a.locator('.qhelp .qrow').count() > 25);
   await a.screenshot({ path: SHOTS + '/search-help.png' }); await a.click('[data-ex="is:unapproved"]'); await a.waitForTimeout(300);
   assert.equal(await a.inputValue('#reg-q'), 'is:unapproved ');

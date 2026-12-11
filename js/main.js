@@ -3,7 +3,7 @@ import * as D from './store.js';
 import { S } from './store.js';
 import { connect, configured, isTestEnv } from './backend.js';
 import { connectLocal } from './backend-local.js';
-import { $, $$, esc, icon, toast, applyFontSize, sheetOpen, closeSheet, openSheet, local } from './ui.js';
+import { $, $$, esc, icon, toast, confirmBox, applyFontSize, sheetOpen, closeSheet, openSheet, local } from './ui.js';
 import { V, viewHome, viewBudget, viewAccounts, viewRegister, registerList, registerExtras, registerRows, viewInsights, goalBar } from './views.js';
 import * as Q from './search.js';
 import { openTxn, openCategory, coverAll, openAfford, openReconcile, editAccount, bulk, openPlans, searchHelp, saveSearch } from './sheets.js';
@@ -41,7 +41,7 @@ export function render() {
   $$('#nav button').forEach(b => { const on = b.dataset.tab === V.view || (b.dataset.tab === 'accounts' && V.view === 'register'); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); const bd = $('.badge', b); if (b.dataset.tab === 'accounts' && waiting) { if (!bd) b.insertAdjacentHTML('beforeend', `<span class="badge">${waiting}</span>`); else bd.textContent = waiting; } else bd?.remove(); });
   const selecting = V.selected.size > 0;
   root.classList.toggle('selecting', selecting);
-  $('#selbar').innerHTML = selecting ? `<b>${V.selected.size}</b><button data-bulk="category">Category</button><button data-bulk="payee">Payee</button><button data-bulk="flag">Flag</button>${D.unapproved().some(t => V.selected.has(t.id)) ? '<button data-bulk="approve">Approve</button>' : '<button data-bulk="memo">Memo</button>'}<button data-bulk="delete" aria-label="Delete">${icon('trash-2')}</button><button data-bulk="cancel" aria-label="Cancel">${icon('x')}</button>` : '';
+  $('#selbar').innerHTML = selecting ? `<b>${V.selected.size}</b><button data-bulk="category">Category</button><button data-bulk="payee">Payee</button><button data-bulk="flag">Flag</button>${D.unapproved().some(t => V.selected.has(t.id)) ? '<button data-bulk="approve">Approve</button>' : '<button data-bulk="memo">Memo</button>'}<button data-bulk="copy" aria-label="Duplicate">${icon('copy')}</button><button data-bulk="delete" aria-label="Delete">${icon('trash-2')}</button><button data-bulk="cancel" aria-label="Cancel">${icon('x')}</button>` : '';
   $('#fab').hidden = ['welcome', 'settings', 'activity', 'deleted', 'archives', 'structure'].includes(V.view);
   // Don't redraw under someone's typing; just refresh the list.
   if (active && view.contains(active) && /INPUT|TEXTAREA|SELECT/.test(active.tagName) && active.type !== 'range' && active.type !== 'checkbox') {
@@ -106,7 +106,11 @@ root.addEventListener('click', async e => {
   if (d.editAcct) return editAccount(d.editAcct);
   if (d.approveAll !== undefined) { const ids = D.unapproved().map(x => x.id); D.approve(ids); return toast(`Approved ${ids.length}`); }
   if (d.restore) { D.restoreTxn(d.restore); return toast('Restored'); }
-  if (d.clr) { const x = D.txn(d.clr); if (x?.cleared === 'r') return toast('Reconciled transactions are locked'); D.setCleared(d.clr); return; }
+  if (d.clr) {
+    const x = D.txn(d.clr);
+    if (x?.cleared === 'r') return confirmBox('Unlock this transaction?', `${D.payeeName(x.payeeId) || 'It'} ${E.fmt(x.amount)} was checked against the bank when the account was reconciled. Unlocking lets it be changed; it shows as cleared until the next reconcile.`, 'Unlock', () => { const undo = D.unlockTxn(x.id); toast('Unlocked', { label: 'Undo', run: undo }); }, false);
+    D.setCleared(d.clr); return;
+  }
   const row = t.closest('.tx[data-tx]'); if (row) { if (V.selected.size) return toggleSel(row.dataset.tx); return openTxn(row.dataset.tx); }
 });
 let searchTimer;

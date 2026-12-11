@@ -189,6 +189,21 @@ export const repairTotals = ks => commit(ks.map(k => ({ type: 'setFields', col: 
  * Save a transaction (new or edited). Transfers keep a matching transaction in the other account.
  * Returns an undo function.
  */
+/** A copy of a transaction as a new, uncleared entry dated today: payee, category or splits, memo, flags and transfer
+ *  kept; bank links, approval state, reconcile, instalment and schedule links left behind. */
+export const copyOf = (t, date = E.today()) => clean({
+  date, amount: t.amount, accountId: t.accountId, payeeId: t.payeeId, categoryId: t.splits ? null : t.categoryId, memo: t.memo,
+  flags: [...(t.flags || [])], splits: t.splits ? t.splits.map(({ categoryId, amount, memo }) => clean({ categoryId, amount, memo })) : null,
+  transferAccountId: t.transferAccountId, cleared: 'u', approved: true,
+});
+/** Duplicate several transactions at once, all on one date. One undo for the lot. */
+export function copyTxns(ids, date) {
+  const list = ids.map(txn).filter(t => t && !t.deletedAt);
+  // A transfer selected from both sides is copied once.
+  const seen = new Set(), undos = [];
+  for (const t of list) { if (seen.has(t.transferId)) continue; seen.add(t.id); undos.push(saveTxn(copyOf(t, date), { text: `Duplicated ${payeeName(t.payeeId) || 'a transaction'} ${E.fmt(t.amount)}` })); }
+  return { count: undos.length, undo: () => undos.reverse().forEach(u => u()) };
+}
 export function saveTxn(input, { text } = {}) {
   const now = Date.now(), who = me().name, was = input.id ? txn(input.id) : null;
   const t = { cleared: 'u', ...was, ...input, id: input.id || uid(), updatedAt: now, updatedBy: who };
@@ -245,6 +260,8 @@ export function bulkEdit(ids, fields, text) {
   return () => commit(undo, 'Undid a bulk edit');
 }
 export const approve = ids => bulkEdit(ids, { approved: true }, `Approved ${ids.length} transaction${ids.length > 1 ? 's' : ''}`);
+/** Unlock a reconciled transaction: it goes back to cleared, so it can be changed and checked at the next reconcile. */
+export function unlockTxn(id) { const t = txn(id); if (!t || t.cleared !== 'r') return; return bulkEdit([id], { cleared: 'c' }, `Unlocked ${payeeName(t.payeeId) || 'a transaction'} ${E.fmt(t.amount)}`); }
 export function setCleared(id) { const t = txn(id); if (!t || t.cleared === 'r') return; return bulkEdit([id], { cleared: t.cleared === 'c' ? 'u' : 'c' }, `Marked ${payeeName(t.payeeId)} ${t.cleared === 'c' ? 'uncleared' : 'cleared'}`); }
 
 /** Reconcile: lock cleared transactions; add an adjustment if the bank balance differs. */

@@ -44,7 +44,7 @@ export function openTxn(id, preset = {}) {
   let payeeText = t.transferAccountId ? '' : D.payeeName(t.payeeId);
   const locked = was && was.cleared === 'r';
   const accts = D.accountsSorted().filter(a => !a.closed || a.id === t.accountId);
-  const b = openSheet(`<div class="f-head"><b class="f-title grow">${was ? 'Transaction' : 'New transaction'}</b><button class="x" data-close aria-label="Close">${icon('x')}</button></div>
+  const b = openSheet(`<div class="f-head"><b class="f-title grow">${was ? 'Transaction' : preset.copied ? 'Copy of transaction' : 'New transaction'}</b>${was && !was.deletedAt ? `<button class="btn ghost slim" id="t-copy">${icon('copy')} Duplicate</button>` : ''}<button class="x" data-close aria-label="Close">${icon('x')}</button></div>
     ${locked ? `<div class="banner">${icon('lock')}<span>Reconciled. Changes here alter a balance the bank has confirmed.</span></div>` : ''}
     <div class="seg two" id="t-dir" style="margin-top:.6rem"><button data-dir="out">Money out</button><button data-dir="in">Money in</button></div>
     <div class="amtrow"><button class="opbtn" data-op="-" aria-label="Subtract">−</button><input class="amount-in" id="t-amt" aria-label="Amount"><button class="opbtn" data-op="+" aria-label="Add">+</button></div><div class="sumline" id="t-sum" aria-live="polite"></div>
@@ -129,6 +129,7 @@ export function openTxn(id, preset = {}) {
     if (x.id === 't-unsplit') { t.categoryId = splits[0]?.categoryId || null; splits = null; return drawCat(); }
     if (d.splitDel !== undefined) { splits.splice(+d.splitDel, 1); return drawCat(); }
     if (d.splitCat !== undefined) return pickCategory('Category', id => { splits[+d.splitCat].categoryId = id; drawCat(); }, { rta: true });
+    if (x.id === 't-copy') { closeSheet(); return setTimeout(() => openTxn(null, { ...D.copyOf(was), copied: true }), 230); }
     if (x.id === 't-del') { closeSheet(); const undo = D.deleteTxns([was.id]); return toast('Deleted', { label: 'Undo', run: undo }); }
     if (x.id === 't-approve') return save(true); // keeps the edits and approves
     if (x.id === 't-save') return save();
@@ -333,6 +334,20 @@ export function editAccount(id) {
 // ---- Several transactions at once ----
 export function bulk(kind, done) {
   const ids = [...V.selected];
+  if (kind === 'copy') {
+    if (ids.length === 1) { done(); return openTxn(null, { ...D.copyOf(D.txn(ids[0])), copied: true }); }
+    const list = ids.map(D.txn).filter(Boolean).sort((a, b2) => a.date.localeCompare(b2.date));
+    const b = openSheet(`<h2>Duplicate ${list.length} transactions</h2><p class="muted">Each copy keeps its payee, category or splits, memo and flags, and starts uncleared. Open any copy afterwards to change it.</p>
+      <label class="fld"><span>Date for the copies</span><input type="date" id="cp-date" value="${E.today()}"></label>
+      <div class="picker-list cover">${list.map(t => `<div class="prow"><span>${esc(D.payeeName(t.payeeId) || t.importPayee || 'No payee')}<small class="muted"> · ${esc(t.splits ? 'Split' : D.categoryLabel(t.categoryId) || '')}</small></span><small>${esc(E.fmt(t.amount, { sign: true }))}</small></div>`).join('')}</div>
+      <div class="row end"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="cp-go">${icon('copy')} Add ${list.length} copies</button></div>`);
+    $('#cp-go', b).onclick = () => {
+      const date = $('#cp-date', b).value; if (!date) return toast('Choose a date');
+      const r = D.copyTxns(list.map(t => t.id), date); closeSheet(); done();
+      toast(`Added ${r.count} copies`, { label: 'Undo', run: r.undo });
+    };
+    return;
+  }
   if (kind === 'category') return pickCategory(`Category for ${ids.length}`, id => { const undo = D.bulkEdit(ids, { categoryId: id }, `Set ${ids.length} transactions to ${D.categoryLabel(id)}`); done(); toast('Updated', { label: 'Undo', run: undo }); }, { rta: true });
   if (kind === 'payee') {
     const bank = ids.map(id => D.txn(id)?.importPayee || D.payeeName(D.txn(id)?.payeeId) || '').filter(Boolean);

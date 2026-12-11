@@ -126,3 +126,6 @@ input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea{wi
 /* Category picker: a steady height, so the list doesn't jump while typing; the search box stays in view. */
 .sheet.picker{height:calc(100% - 2rem);display:flex;flex-direction:column;overflow:hidden}.sheet.picker .sheet-body{display:flex;flex-direction:column;min-height:0;flex:1}.sheet.picker .picker-list{flex:1;max-height:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -1.1rem;padding:0 1.1rem}
 .picker-list.cover{max-height:none;margin:.2rem -.3rem .8rem}.picker-list.cover .prow svg{width:1.1rem;height:1.1rem;color:var(--muted)}.banner.coverall{width:100%;text-align:left;margin-bottom:.8rem}
+.btn.slim{min-height:36px;padding:.3rem .8rem;font-size:.85rem;margin-right:.4rem}
+.clr .ic{width:20px;height:20px}.clr.c{color:var(--ok)}.clr.r{color:var(--muted)}
+.clr i{width:17px;height:17px}
