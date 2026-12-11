@@ -327,6 +327,7 @@ export function coverAll(m) {
 }
 export const saveItem = (col, id, data, text) => { const key = id || uid(); write([{ type: 'set', col, id: key, data: clean(data), merge: true }], text); return key; };
 export const removeItem = (col, id, text) => write([{ type: 'delete', col, id }], text);
+export const deleteScheduled = (ids, text) => write(ids.map(id => ({ type: 'delete', col: 'scheduled', id })), text);
 export const patchConfig = (data, text) => write([{ type: 'set', col: 'config', id: 'main', data: clean(data), merge: true }], text);
 export const savePayee = (id, data, text) => write([{ type: 'setFields', col: 'lists', id: 'payees', fields: Object.entries(data).map(([k, v]) => [[id, k], v]) }], text);
 

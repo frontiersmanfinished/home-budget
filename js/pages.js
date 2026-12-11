@@ -10,6 +10,16 @@ import { pickCategory } from './sheets.js';
 const money = c => esc(E.fmt(c));
 const people = () => S.config.people || [];
 
+/** Repeating transactions (most came across from YNAB). Each is entered when it falls due. */
+function schedSection() {
+  if (!S.scheduled.length) return '';
+  const day = d => (d ? d.split('-').reverse().join('/') : '');
+  const rows = [...S.scheduled].sort((a, b) => (a.next || '').localeCompare(b.next || '')).map(s => `<div class="set-row"><span style="flex:1;min-width:0">${esc(D.payeeName(s.payeeId) || D.account(s.transferAccountId)?.name || 'No payee')}<br><small class="muted">${esc(E.FREQS[s.freq] || s.freq || '')}${s.next ? ` · next ${esc(day(s.next))}` : ''}</small></span><span class="money">${money(s.amount)}</span><button class="pill" data-del-sched="${esc(s.id)}">Delete</button></div>`).join('');
+  return `<h2 class="sec">Scheduled transactions</h2>
+  <section class="card">${rows}<p class="muted f-sub">Each is entered on its date. Where the Up feed brings the same payment in, it only merges if the amount is exactly the same, so a scheduled one with a different amount shows twice.</p>
+    <button class="btn ghost wide" data-del-sched-all>${icon('trash')} Delete all scheduled transactions</button></section>`;
+}
+
 function upSection() {
   const st = S.syncState, set = S.syncSettings || {}, links = D.upLinks(), every = set.everyHours || 6, people = (S.config.people || []).filter(x => x.email);
   const status = !st ? 'The sync job hasn\'t run yet. Once it\'s set up in the private repository, the first run appears here within about an hour.'
@@ -55,6 +65,7 @@ export function viewSettings() {
   <h2 class="sec">Flags</h2>
   <section class="card">${D.flags().map((f, i) => `<div class="set-row"><i class="fdot" style="background:${esc(flagColour(f.color))};width:1rem;height:1rem"></i><input data-flag-name="${i}" value="${esc(f.name)}" style="flex:1"><select data-flag-color="${i}" style="width:7rem">${['red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(c => `<option${c === f.color ? ' selected' : ''}>${c}</option>`).join('')}</select></div>`).join('')}<button class="btn ghost" data-add-flag>${icon('plus')} Add flag</button></section>
   ${upSection()}
+  ${schedSection()}
   <h2 class="sec">Data</h2>
   <section class="card stack">
     <label class="btn ghost wide file">${icon('upload')} Import from YNAB<input type="file" id="imp-ynab" hidden></label>
@@ -99,6 +110,8 @@ export function wireSettings(view, render) {
   view.oninput = e => { if (e.target.dataset.font !== undefined) { local.set('font', +e.target.value); applyFontSize(); } };
   view.onclick = e => {
     const x = e.target.closest('button'); if (!x) return; const d = x.dataset;
+    if (d.delSched) { const sc = S.scheduled.find(x => x.id === d.delSched); if (!sc) return; return confirmBox('Delete this scheduled transaction?', `${D.payeeName(sc.payeeId) || 'It'} won't be entered again. Transactions it already entered stay.`, 'Delete', () => D.deleteScheduled([sc.id], `Deleted the scheduled ${D.payeeName(sc.payeeId) || 'transaction'}`)); }
+    if (d.delSchedAll !== undefined) return confirmBox(`Delete all ${S.scheduled.length} scheduled transactions?`, "None of them will be entered again. Transactions they already entered stay.", 'Delete all', () => D.deleteScheduled(S.scheduled.map(x => x.id), `Deleted ${S.scheduled.length} scheduled transactions`));
     if (d.syncNow !== undefined) { D.syncNow(); return toast('Asked for a sync. It starts within about an hour.'); }
     if (d.upSave) { const u = (S.syncState?.accounts || []).find(a => a.id === d.upSave), sel = view.querySelector(`[data-up-choice="${d.upSave}"]`).value; if (!sel) return toast('Choose what to do with it'); D.linkUp(u, sel, view.querySelector(`[data-up-from="${d.upSave}"]`)?.value || E.today()); return toast('Saved'); }
     if (d.unlinkUp) { const links = { ...D.upLinks() }; delete links[d.unlinkUp]; return D.setUp({ links }, 'Changed an Up account link'); }
