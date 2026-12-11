@@ -164,6 +164,15 @@ const file = path.join(os.tmpdir(), 'hb-sample-export.json'); fs.writeFileSync(f
   await a.click('[data-del-sched-all]'); await a.click('#cf-yes'); await a.waitForTimeout(500);
   assert.equal(await a.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hb.local.db')).scheduled || {}).length), 0, 'scheduled transactions deleted');
   assert.equal(await a.locator('[data-del-sched]').count(), 0, 'and gone from Settings');
+  // A transfer recorded on one side only can be given its other side, keeping its reconciled status.
+  await a.evaluate(({ chq, save, m0 }) => { const d = JSON.parse(localStorage.getItem('hb.local.db')); d.txns.T1 = { date: m0 + '-05', amount: 1234, accountId: chq, transferAccountId: save, cleared: 'r', source: 'up', upId: 'UT1' }; localStorage.setItem('hb.local.db', JSON.stringify(d)); }, { chq: A.chq, save: A.save, m0 });
+  await a.reload(); await a.waitForSelector('#nav'); await a.waitForTimeout(800);
+  await a.click('[data-tab=accounts]'); await a.click('[data-acct=__all]'); await a.fill('#reg-q', '12.34'); await a.waitForTimeout(300);
+  assert.equal(await a.locator('#reg-list .tx').count(), 1, 'one side only');
+  await a.click('#reg-list .tx >> nth=0'); await a.click('#t-link'); await a.waitForTimeout(500);
+  const link = await a.evaluate(() => { const d = JSON.parse(localStorage.getItem('hb.local.db')); return { t: d.txns.T1, pair: Object.values(d.txns).find(x => x.transferId === 'T1') }; });
+  assert.ok(link.pair, 'the other side was added'); assert.equal(link.pair.accountId, A.save); assert.equal(link.pair.amount, -1234); assert.equal(link.pair.cleared, 'c');
+  assert.equal(link.t.transferId !== undefined && link.t.transferId !== null, true, 'and linked'); assert.equal(link.t.cleared, 'r', 'still reconciled'); assert.equal(link.t.upId, 'UT1', 'still linked to Up');
   await a.click('[data-tab=home]'); await a.waitForTimeout(200);
   // Complete reset (backup first, type RESET), then start again with basic categories.
   await a.click('#menu'); await a.click('[data-m=settings]'); await a.click('[data-reset]'); assert.ok(await a.isDisabled('#rs-go'));

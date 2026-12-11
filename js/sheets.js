@@ -46,6 +46,7 @@ export function openTxn(id, preset = {}) {
   const accts = D.accountsSorted().filter(a => !a.closed || a.id === t.accountId);
   const b = openSheet(`<div class="f-head"><b class="f-title grow">${was ? 'Transaction' : preset.copied ? 'Copy of transaction' : 'New transaction'}</b>${was && !was.deletedAt ? `<button class="btn ghost slim" id="t-copy">${icon('copy')} Duplicate</button>` : ''}<button class="x" data-close aria-label="Close">${icon('x')}</button></div>
     ${locked ? `<div class="banner">${icon('lock')}<span>Reconciled. Changes here alter a balance the bank has confirmed.</span></div>` : ''}
+    ${was && !was.deletedAt && was.transferAccountId && !was.transferId && D.account(was.transferAccountId) ? `<div class="banner">${icon('triangle-alert')}<span style="flex:1">Only this side of the transfer is recorded. ${esc(D.account(was.transferAccountId).name)} doesn't show it yet.</span><button class="btn ghost" id="t-link">Add it there</button></div>` : ''}
     <div class="seg two" id="t-dir" style="margin-top:.6rem"><button data-dir="out">Money out</button><button data-dir="in">Money in</button></div>
     <div class="amtrow"><button class="opbtn" data-op="-" aria-label="Subtract">−</button><input class="amount-in" id="t-amt" aria-label="Amount"><button class="opbtn" data-op="+" aria-label="Add">+</button></div><div class="sumline" id="t-sum" aria-live="polite"></div>
     <label class="fld"><span>Payee</span><div class="ac"><input id="t-payee" value="${esc(payeeText)}" placeholder="Who was it?" autocomplete="off"><div class="ac-list" id="t-ac" hidden></div></div></label>
@@ -130,6 +131,7 @@ export function openTxn(id, preset = {}) {
     if (d.splitDel !== undefined) { splits.splice(+d.splitDel, 1); return drawCat(); }
     if (d.splitCat !== undefined) return pickCategory('Category', id => { splits[+d.splitCat].categoryId = id; drawCat(); }, { rta: true });
     if (x.id === 't-copy') { closeSheet(); return setTimeout(() => openTxn(null, { ...D.copyOf(was), copied: true }), 230); }
+    if (x.id === 't-link') { closeSheet(); D.linkTransfer(was.id); return toast(`Added to ${D.account(was.transferAccountId)?.name || 'the other account'}`); }
     if (x.id === 't-del') { closeSheet(); const undo = D.deleteTxns([was.id]); return toast('Deleted', { label: 'Undo', run: undo }); }
     if (x.id === 't-approve') return save(true); // keeps the edits and approves
     if (x.id === 't-save') return save();

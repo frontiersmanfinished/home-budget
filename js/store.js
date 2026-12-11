@@ -245,6 +245,16 @@ export function saveTxn(input, { text } = {}) {
   commit(ops, text || `${was ? 'Edited' : 'Added'} ${payeeName(t.payeeId) || 'a transaction'} ${E.fmt(t.amount)}`);
   return () => commit(undo, `Undid a change to ${payeeName(t.payeeId) || 'a transaction'}`);
 }
+/** A transfer recorded on one side only (its other account was linked to Up after it): add the matching transaction
+ *  in the other account. The existing side keeps everything (reconciled status, Up link); it only gains the link. */
+export function linkTransfer(id) {
+  const t = txn(id); if (!t || t.deletedAt || !t.transferAccountId || t.transferId || !account(t.transferAccountId)) return;
+  const now = Date.now(), who = me().name, ops = [], pid = uid();
+  const pair = { id: pid, date: t.date, amount: -t.amount, accountId: t.transferAccountId, transferAccountId: t.accountId, transferId: t.id, payeeId: transferPayee(t.accountId, ops), memo: t.memo, cleared: t.cleared === 'u' ? 'u' : 'c', categoryId: needsCategory(t.transferAccountId, t.accountId) ? t.categoryId : null, createdAt: now, createdBy: who, updatedAt: now, updatedBy: who, source: 'manual' };
+  const { _m, ...was } = t;
+  ops.push(...placeOps(pair, undefined), ...placeOps({ ...was, transferId: pid }));
+  commit(ops, `Added the other side of a ${E.fmt(Math.abs(t.amount))} transfer to ${account(t.transferAccountId).name}`);
+}
 const needsCategory = (from, to) => !!account(from)?.onBudget && !account(to)?.onBudget;
 function transferPayee(accountId, ops) {
   const found = Object.entries(S.payees).find(([, p]) => p.transferAccountId === accountId); if (found) return found[0];
