@@ -151,6 +151,11 @@ const file = path.join(os.tmpdir(), 'hb-sample-export.json'); fs.writeFileSync(f
   await a.fill('#t-memo', 'birthday cake'); await a.click('#t-approve'); await a.waitForTimeout(300);
   await a.click('#reg-list .tx >> nth=0'); assert.equal(await a.inputValue('#t-memo'), 'birthday cake', 'the memo was kept'); assert.equal(await a.locator('#t-approve').count(), 0, 'and it is approved');
   await a.click('.sheet [data-close] >> nth=0'); await a.waitForTimeout(300);
+  // A later change from Up (here, a new amount) changes only that field: the approval and memo stay.
+  await a.evaluate(() => { const d = JSON.parse(localStorage.getItem('hb.local.db')); d.upInbox.U1.amt = -760; localStorage.setItem('hb.local.db', JSON.stringify(d)); });
+  await a.reload(); await a.waitForSelector('#nav'); await a.waitForTimeout(1200);
+  const u1 = await a.evaluate(() => { const d = JSON.parse(localStorage.getItem('hb.local.db')); return Object.values(d.txns || {}).find(t => t.upId === 'U1'); });
+  assert.equal(u1.amount, -760, 'the new amount from Up came in'); assert.equal(u1.memo, 'birthday cake', 'the memo stayed'); assert.equal(u1.approved, undefined, 'it is still approved');
   // Complete reset (backup first, type RESET), then start again with basic categories.
   await a.click('#menu'); await a.click('[data-m=settings]'); await a.click('[data-reset]'); assert.ok(await a.isDisabled('#rs-go'));
   await a.fill('#rs-word', 'RESET'); const [dl] = await Promise.all([a.waitForEvent('download'), a.click('#rs-go')]); assert.ok(dl.suggestedFilename().startsWith('home-budget-before-reset'));

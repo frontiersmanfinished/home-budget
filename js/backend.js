@@ -35,7 +35,7 @@ export async function connect() {
     listenDoc(name, id, cb, onError) { return F.onSnapshot(docRef(name, id), { includeMetadataChanges: true }, s => cb(s.exists() ? s.data() : null, meta(s)), onError); },
     async getAll(name) { return rows(await F.getDocs(colRef(name))); },
     async getDoc(name, id) { const s = await F.getDoc(docRef(name, id)); return s.exists() ? s.data() : null; },
-    /** ops: [{type:'set'|'update'|'delete'|'setFields'|'unsetFields', col, id, data, merge, fields:[[path[], value]], paths:[path[]]}].
+    /** ops: [{type:'set'|'update'|'delete'|'setFields'|'unsetFields', col, id, data, merge, unset:[field], fields:[[path[], value]], paths:[path[]]}].
      *  Queued on the phone straight away and sent in order when online. setFields replaces just the named fields,
      *  so two people editing different transactions in one month never overwrite each other. */
     write(ops) {
@@ -47,7 +47,7 @@ export async function connect() {
         if (n >= 400 || bytes + size > 4e6) flush();
         const r = docRef(o.col, o.id); n++; bytes += size;
         if (o.type === 'set') b.set(r, o.data, o.merge ? { merge: true } : {});
-        else if (o.type === 'update') b.update(r, o.data);
+        else if (o.type === 'update') b.update(r, { ...o.data, ...Object.fromEntries((o.unset || []).map(k => [k, F.deleteField()])) });
         else if (o.type === 'setFields') { if (!o.fields.length) { n--; continue; } const obj = {}; for (const [p, v] of o.fields) { let x = obj; p.slice(0, -1).forEach(k => { x = (x[k] ??= {}); }); x[p.at(-1)] = v; } b.set(r, obj, { mergeFields: o.fields.map(([p]) => new F.FieldPath(...p)) }); }
         else if (o.type === 'unsetFields') b.update(r, ...o.paths.flatMap(p => [new F.FieldPath(...p), F.deleteField()]));
         else b.delete(r);

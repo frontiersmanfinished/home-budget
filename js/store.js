@@ -76,7 +76,7 @@ export async function start(backend) {
   addEventListener('online', () => { S.online = true; notify(); });
   addEventListener('offline', () => { S.online = false; notify(); });
   api.onUser(u => {
-    listeners.forEach(off => off()); listeners = [];
+    listeners.forEach(off => off()); listeners = []; autoStarted = false;
     Object.assign(S, { user: u, config: {}, accounts: [], groups: [], categories: [], payees: {}, scheduled: [], assigned: {}, open: [], months: {}, audit: [], bnpl: [], archives: [], reset: null, inbox: [], syncState: null, syncSettings: null, synced: {} });
     S.phase = u ? 'loading' : 'signin';
     if (u) listenAll();
@@ -87,12 +87,18 @@ export const signIn = () => api.signIn();
 export const signOut = () => api.signOut();
 function denied(e) { console.error(e); if (e.code === 'permission-denied') { S.phase = 'denied'; notify(); } }
 const NEEDED = ['config', 'accounts', 'groups', 'categories', 'lists', 'assigned', 'txns', 'months', 'scheduled', 'bnpl'];
+/** True once every list has come from the server, not just from the phone's offline copy. The screen can show the
+ *  offline copy straight away, but automatic changes (Up sync, housekeeping) wait for this: worked out from an old
+ *  copy, they would write old values back over newer changes made on the other phone. */
+const fresh = () => NEEDED.every(n => S.synced[n]);
+let autoStarted = false;
 function listenAll() {
   const pendingBy = {};
   const seen = (name, m) => {
     if (!m.fromCache) S.synced[name] = true; S.synced['_' + name] = true;
     pendingBy[name] = m.pending; S.pending = Object.values(pendingBy).some(Boolean);
-    if (S.phase === 'loading' && NEEDED.every(n => S.synced['_' + n])) { S.phase = 'app'; setTimeout(housekeeping, 50); scheduleUp(); }
+    if (S.phase === 'loading' && NEEDED.every(n => S.synced['_' + n])) S.phase = 'app';
+    if (S.phase === 'app' && !autoStarted && fresh()) { autoStarted = true; setTimeout(housekeeping, 50); scheduleUp(); }
     notify();
   };
   const col = (name, fn) => listeners.push(api.listen(name, (rows, m) => { fn(rows); seen(name, m); }, denied));
@@ -118,7 +124,7 @@ export const isEmpty = () => !S.accounts.length && !S.categories.length;
 /** Tidy-ups any phone can do safely: enter due scheduled transactions, fold old months into month records. */
 let housekept = false;
 function housekeeping() {
-  if (housekept || isEmpty()) return; housekept = true;
+  if (housekept || isEmpty() || !fresh()) return; housekept = true;
   const day = E.today(), ops = [];
   // Scheduled transactions that have come due are entered. The id is fixed per date, so two phones can't double up.
   for (const s of S.scheduled) {
@@ -147,6 +153,16 @@ function placeOps(t, from = locate(t.id)) {
   if (to) ops.push({ type: 'setFields', col: 'months', id: to, fields: [[['txns', t.id], data]] });
   else ops.push({ type: 'set', col: 'txns', id: t.id, data });
   return ops;
+}
+/** An update to just these fields of a transaction stored on its own. Stored records leave out empty values and
+ *  approved: true (see txnData), so those are removed rather than written. */
+function fieldsOp(id, fields) {
+  const data = {}, unset = [];
+  for (const [k, v] of Object.entries(fields)) {
+    if (!TXN_FIELDS.includes(k)) continue;
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || (k === 'approved' && v === true)) unset.push(k); else data[k] = v;
+  }
+  return { type: 'update', col: 'txns', id, data, unset };
 }
 const removeOps = (id, from) => (from ? [{ type: 'unsetFields', col: 'months', id: from, paths: [['txns', id]] }] : [{ type: 'delete', col: 'txns', id }]);
 // A completed month is stored as one block of text (JSON of its transactions), with its count and total.
@@ -517,7 +533,7 @@ function scheduleUp() { clearTimeout(upTimer); upTimer = setTimeout(() => proces
 export const upLinks = () => S.config.up?.links || {};
 export async function processUp() {
   if (upRunning) { upAgain = true; return null; }
-  if (S.phase !== 'app' || isEmpty() || !S.inbox.length || !Object.keys(upLinks()).length) return null;
+  if (S.phase !== 'app' || !fresh() || isEmpty() || !S.inbox.length || !Object.keys(upLinks()).length) return null;
   upRunning = true;
   try {
     const ops = [], names = {};
@@ -536,7 +552,14 @@ export async function processUp() {
     if (!plan.creates.length && !plan.updates.length) return plan;
     const byId = new Map(all.map(t => [t.id, t]));
     for (const t of plan.creates) ops.push(...placeOps(t, undefined));
-    for (const u of plan.updates) { const was = byId.get(u.id); if (was) ops.push(...placeOps({ ...was, ...u.fields })); }
+    for (const u of plan.updates) {
+      const was = byId.get(u.id); if (!was) continue;
+      const now = { ...was, ...u.fields };
+      // Stored on its own and staying there: change only the fields Up changed, so nothing else (an approval,
+      // a category, a memo) can be written back over a newer edit. Anything else is moved or rewritten in full.
+      if (locate(u.id) === null && !storedIn(now.date)) { const op = fieldsOp(u.id, u.fields); if (Object.keys(op.data).length || op.unset.length) ops.push(op); }
+      else ops.push(...placeOps(now));
+    }
     await commit(ops, `Up sync: ${plan.creates.length} new, ${plan.updates.length} updated`);
     return plan;
   } finally { upRunning = false; if (upAgain) { upAgain = false; scheduleUp(); } }
