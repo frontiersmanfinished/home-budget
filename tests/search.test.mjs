@@ -28,6 +28,7 @@ assert.equal(find('memo:lunch'), 'x1'); assert.equal(find('memo:treat'), 'x6'); 
 assert.equal(find('flag:reimburse'), 'x2'); assert.equal(find('flag:tax is:unreconciled'), 'x2'); assert.equal(find('who:alex'), 'x1');
 assert.equal(find('27.99'), 'x1'); assert.equal(find('$150'), 'x2'); assert.equal(find('>100'), 'x2,x4,x5'); assert.equal(find('<30'), 'x1'); assert.equal(find('<=30'), 'x1,x6');
 assert.equal(find('on:19/11/2026'), 'x1'); assert.equal(find('on:yesterday'), 'x1'); assert.equal(find('before:01/11/2026'), 'x4'); assert.equal(find('after:18/11/2026'), 'x1');
+assert.equal(find('19/11/2026'), 'x1'); assert.equal(find('19/11'), 'x1'); assert.equal(find('-19/11/2026 payee:foodland'), 'x6');
 assert.equal(find('between:01/11/2026..02/11/2026'), 'x3,x5'); assert.equal(find('month:10/2026'), 'x4');
 assert.equal(find('is:uncleared'), 'x2,x6,x7'); assert.equal(find('is:cleared-or-reconciled'), 'x1,x3,x4,x5'); assert.equal(find('is:unapproved'), 'x3');
 assert.equal(find('is:split'), 'x6'); assert.equal(find('is:transfer'), 'x5'); assert.equal(find('is:income'), 'x4'); assert.equal(find('is:bnpl'), 'x7'); assert.equal(find('afterpay'), 'x7');

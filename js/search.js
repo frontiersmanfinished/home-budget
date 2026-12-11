@@ -110,6 +110,8 @@ function toTerm(t, today) {
     case 'has': return HAS.includes(low) ? { kind: 'has', what: low, neg } : null;
   }
   if (!t.quoted) {
+    // A bare date (19/11/2026, 19/11) means that day, as on: does.
+    if (String(v).includes('/')) { const d = parseDate(v, today); if (d) return { kind: 'on', date: d, neg }; }
     let m = String(v).match(/^([<>])=?\$?([\d,]*\.?\d+)$/); if (m) return { kind: 'cmp', op: m[1], cents: E.parseMoney(m[2]), eq: String(v).includes('='), neg };
     if (/^\$?[\d,]*\.\d{1,2}$|^\$[\d,]+$/.test(v)) return { kind: 'amount', cents: Math.abs(E.parseMoney(v)), neg };
     if (/^\d+$/.test(v)) return { kind: 'text', text: low, cents: E.parseMoney(v), neg }; // "45": text, or $45.00
